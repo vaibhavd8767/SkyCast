@@ -1,27 +1,44 @@
-# Current Weather
+# Good Outside
 
-A responsive, teal-and-cyan weather dashboard. Search for a city or request the device’s location to see current conditions, the next 24 hours, a seven-day forecast, sunrise/sunset, rain chance, wind, humidity, and UV index. The project overview, libraries, and roadmap are also included in the editable notes field in the app.
+A weather app for answering a more useful question than “What’s the temperature?” Choose a city and an activity—walk, run, cycle or picnic—to find a sunny, comfortable forecast window in the next 36 hours. Recommendations explain their score using temperature, rain probability, wind and UV. The app also includes live air-quality context, saved places, an hourly outlook and a seven-day forecast.
 
-## Run
+## Technology
 
-Open `index.html` in a modern browser and connect to the internet. City search and weather use Open-Meteo APIs. GPS asks for permission and requires a secure context in browsers that enforce the Geolocation API security rule; use HTTPS or localhost if opening the file directly does not allow location.
+- **React 18 and Vite** power the responsive, accessible single-page interface.
+- **Django** provides validated city-search and weather JSON endpoints.
+- **Open-Meteo** supplies the forecast, geocoding and optional current air-quality data; the app needs an internet connection.
+- Location selection is opt-in; the selected location and saved places stay in the browser’s `localStorage`.
 
-## Libraries and services
+## Start the app
 
-- HTML, CSS, and vanilla JavaScript: no npm packages or third-party UI libraries.
-- Browser Geolocation API: opt-in location lookup.
-- [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api): city name search.
-- [Open-Meteo Forecast API](https://open-meteo.com/en/docs): current, hourly, and daily weather data.
-- `localStorage`: last selected coordinates and editable project notes stay in this browser.
+Open two terminal windows in the project directory. Install [Node.js](https://nodejs.org/) and Python 3.10 or newer if they are not already available.
 
-The app sends the chosen city query to the geocoding service, then requests weather for its coordinates. With GPS, it requests weather for the coordinates after the browser permission prompt. Location preferences are stored locally. Weather data requires internet and may be unavailable when the provider or connection is down. Review Open-Meteo’s [terms](https://open-meteo.com/en/terms) before commercial use.
+### Terminal 1: install and start Django
 
-## Roadmap
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python manage.py runserver
+```
 
-1. **MVP — included:** location search, GPS, current conditions, hourly and seven-day forecast, C/F toggle, responsive layout, error messaging, saved last location, and editable project brief.
-2. **Reliability:** retry and backoff, better stale-data handling, and locale-aware unit display.
-3. **More weather tools:** saved places, severe-weather notices, charts, and detailed precipitation/wind views.
-4. **Offline resilience:** cache the app shell and show the last forecast when offline; live weather still needs a connection.
-5. **Release readiness:** browser/device checks, accessibility review, location privacy review, and HTTPS deployment.
+If PowerShell blocks virtual environment activation, allow it for this terminal with `Set-ExecutionPolicy -Scope Process Bypass`, then run `.venv\Scripts\Activate.ps1` again.
 
-GPS support depends on browser permission and secure-context policy. Forecasts are model estimates and should not be treated as emergency alerts.
+### Terminal 2: start React
+
+```powershell
+npm install
+npm run dev
+```
+
+Open the Vite address shown in the terminal (normally `http://localhost:5173`). Vite forwards `/api/` requests to Django on port 8000. For a deployed frontend, set `CORS_ALLOWED_ORIGINS` and `DJANGO_ALLOWED_HOSTS` to the correct frontend and API domains and set `DJANGO_DEBUG=false`.
+
+## API
+
+- `GET /api/health/` — service status.
+- `GET /api/search/?q=Lisbon` — matching places.
+- `GET /api/weather/?latitude=38.72&longitude=-9.14&unit=celsius` — current conditions, hourly and daily forecasts, and air quality.
+
+## Interpreting the planner
+
+Good-time scores are a transparent planning aid. They compare forecast apparent temperature with a comfort range for the selected activity and account for rain chance, wind and UV. The site looks for daylight hours where possible and shows the reasons for a recommendation. It is a weather-comfort guide, not an emergency alert or medical recommendation. Weather and air-quality coverage can vary by location.
