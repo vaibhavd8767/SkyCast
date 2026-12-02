@@ -1,44 +1,133 @@
-# Good Outside
+🌤️ Good Outside
+Good Outside is an intelligent weather-planning application that answers a more meaningful question than "What's the temperature?"
 
-A weather app for answering a more useful question than “What’s the temperature?” Choose a city and an activity—walk, run, cycle or picnic—to find a sunny, comfortable forecast window in the next 36 hours. Recommendations explain their score using temperature, rain probability, wind and UV. The app also includes live air-quality context, saved places, an hourly outlook and a seven-day forecast.
+Instead of showing only weather data, the app helps users discover the best time for outdoor activities such as walking, running, cycling, and picnics. By analyzing temperature, rainfall probability, wind conditions, UV exposure, and air quality, it recommends the most comfortable forecast windows within the next 36 hours.
 
-## Technology
+✨ Features
+🌞 Smart activity recommendations for:
 
-- **React 18 and Vite** power the responsive, accessible single-page interface.
-- **Django** provides validated city-search and weather JSON endpoints.
-- **Open-Meteo** supplies the forecast, geocoding and optional current air-quality data; the app needs an internet connection.
-- Location selection is opt-in; the selected location and saved places stay in the browser’s `localStorage`.
+Walking
+Running
+Cycling
+Picnics
+📊 Activity suitability scoring based on:
 
-## Start the app
+Apparent temperature
+Rain probability
+Wind speed
+UV index
+🌫️ Live air-quality information
 
-Open two terminal windows in the project directory. Install [Node.js](https://nodejs.org/) and Python 3.10 or newer if they are not already available.
+📍 City search with geocoding support
 
-### Terminal 1: install and start Django
+⭐ Save favorite locations
 
-```powershell
+⏰ Hourly weather outlook
+
+📅 7-day weather forecast
+
+📱 Responsive and accessible user interface
+
+🛠️ Tech Stack
+Frontend
+React 18
+Vite
+JavaScript
+CSS
+Backend
+Django
+Django REST APIs
+External Services
+Open-Meteo Weather API
+Open-Meteo Geocoding API
+Open-Meteo Air Quality API
+Storage
+Browser Local Storage (for saved locations and preferences)
+🚀 Getting Started
+Prerequisites
+Make sure the following are installed:
+
+Node.js (Latest LTS recommended)
+Python 3.10+
+Git
+1️⃣ Start the Django Backend
+Open your first terminal in the project directory:
+
 py -m venv .venv
 .venv\Scripts\Activate.ps1
+
 python -m pip install -r requirements.txt
+
 python manage.py runserver
-```
+If PowerShell blocks virtual environment activation:
 
-If PowerShell blocks virtual environment activation, allow it for this terminal with `Set-ExecutionPolicy -Scope Process Bypass`, then run `.venv\Scripts\Activate.ps1` again.
+Set-ExecutionPolicy -Scope Process Bypass
+Then run:
 
-### Terminal 2: start React
+.venv\Scripts\Activate.ps1
+Backend runs on:
 
-```powershell
+http://localhost:8000
+2️⃣ Start the React Frontend
+Open a second terminal:
+
 npm install
+
 npm run dev
-```
+Frontend runs on:
 
-Open the Vite address shown in the terminal (normally `http://localhost:5173`). Vite forwards `/api/` requests to Django on port 8000. For a deployed frontend, set `CORS_ALLOWED_ORIGINS` and `DJANGO_ALLOWED_HOSTS` to the correct frontend and API domains and set `DJANGO_DEBUG=false`.
+http://localhost:5173
+Vite automatically proxies all /api/ requests to the Django backend.
 
-## API
+🔌 API Endpoints
+Health Check
+GET /api/health/
+Returns application status.
 
-- `GET /api/health/` — service status.
-- `GET /api/search/?q=Lisbon` — matching places.
-- `GET /api/weather/?latitude=38.72&longitude=-9.14&unit=celsius` — current conditions, hourly and daily forecasts, and air quality.
+Search Locations
+GET /api/search/?q=Lisbon
+Returns matching cities and locations.
 
-## Interpreting the planner
+Weather Forecast
+GET /api/weather/?latitude=38.72&longitude=-9.14&unit=celsius
+Returns:
 
-Good-time scores are a transparent planning aid. They compare forecast apparent temperature with a comfort range for the selected activity and account for rain chance, wind and UV. The site looks for daylight hours where possible and shows the reasons for a recommendation. It is a weather-comfort guide, not an emergency alert or medical recommendation. Weather and air-quality coverage can vary by location.
+Current weather
+Hourly forecast
+Daily forecast
+Air quality information
+🌍 Deployment Notes
+For production deployment:
+
+DJANGO_DEBUG=false
+Configure:
+
+CORS_ALLOWED_ORIGINS
+DJANGO_ALLOWED_HOSTS
+using your frontend and backend domains.
+
+🧠 How Recommendations Work
+Good Outside uses a transparent scoring system to identify the most enjoyable times for outdoor activities.
+
+The recommendation engine evaluates:
+
+Comfort temperature ranges
+Rain probability
+Wind conditions
+UV exposure
+Daylight availability
+Each recommendation includes clear explanations so users understand why a time slot is considered suitable.
+
+Disclaimer: Good Outside is a weather-comfort planning tool and should not be used as a substitute for official weather warnings, emergency alerts, or medical advice.
+
+📸 Preview
+Good Outside Preview
+🤝 Contributing
+Contributions, suggestions, and feature requests are welcome.
+
+Fork the repository
+Create a feature branch
+Commit your changes
+Open a Pull Request
+
+Built with ❤️ using React, Django, and Open-Meteo APIs
