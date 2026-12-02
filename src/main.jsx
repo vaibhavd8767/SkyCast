@@ -8,6 +8,10 @@ import {
 import './style.css';
 
 const STORAGE = 'good-outside-location-v1';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const GEOCODING_API = 'https://geocoding-api.open-meteo.com/v1/search';
+const WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
+const AIR_API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const ACTIVITIES = [
   { id: 'walk', name: 'Walk', emoji: '🚶', ideal: [12, 26], rain: 35, wind: 38, uv: 8 },
   { id: 'run', name: 'Run', emoji: '🏃', ideal: [9, 21], rain: 25, wind: 30, uv: 7 },
@@ -34,6 +38,39 @@ function localDate(value, zone, options) {
 
 function timeOnly(value, zone) {
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone: zone }).format(new Date(value));
+}
+
+async function readJson(response, fallback) {
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('application/json')) {
+    throw new Error(response.status === 404
+      ? 'Weather API route not found. Check the Vercel API deployment configuration.'
+      : fallback);
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || data.reason || fallback);
+  return data;
+}
+
+async function fetchWeather(latitude, longitude, selectedUnit) {
+  if (API_BASE) {
+    const params = new URLSearchParams({ latitude, longitude, unit: selectedUnit });
+    return readJson(await fetch(`${API_BASE}/api/weather/?${params}`), 'Unable to load live weather. Please try again.');
+  }
+  const params = new URLSearchParams({
+    latitude, longitude, temperature_unit: selectedUnit,
+    current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+    forecast_days: 7, timezone: 'auto', wind_speed_unit: 'kmh',
+  });
+  const data = await readJson(await fetch(`${WEATHER_API}?${params}`), 'Live weather is temporarily unavailable.');
+  try {
+    const airParams = new URLSearchParams({ latitude, longitude, current: 'us_aqi,european_aqi,pm2_5,pm10', timezone: 'auto' });
+    const airResponse = await fetch(`${AIR_API}?${airParams}`);
+    if (airResponse.ok) data.air_quality = (await readJson(airResponse, 'Air quality unavailable.')).current || {};
+  } catch { /* Forecast remains useful when air-quality data is unavailable. */ }
+  return data;
 }
 
 function evaluate(hour, activity, unit) {
@@ -87,10 +124,7 @@ function App() {
     localStorage.setItem(STORAGE, JSON.stringify(place));
     setLoading(true); setError('');
     try {
-      const params = new URLSearchParams({ latitude: place.latitude, longitude: place.longitude, unit: selectedUnit });
-      const response = await fetch(`/api/weather/?${params}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Unable to load live weather. Please try again.');
+      const data = await fetchWeather(place.latitude, place.longitude, selectedUnit);
       setWeather(data); setStamp(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
     } catch (err) { setError(err.message || 'Can’t reach your forecast right now.'); }
     finally { setLoading(false); }
@@ -105,9 +139,10 @@ function App() {
     if (query.length < 2) { showToast('Add a city or town name to search.'); return; }
     setSearching(true); setError('');
     try {
-      const response = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Location search unavailable.');
+      const response = API_BASE
+        ? await fetch(`${API_BASE}/api/search/?q=${encodeURIComponent(query)}`)
+        : await fetch(`${GEOCODING_API}?${new URLSearchParams({ name: query, count: '7', language: 'en', format: 'json' })}`);
+      const data = await readJson(response, 'Location search is temporarily unavailable.');
       setMatches(data.results || []);
       if (!data.results?.length) showToast('No places found. Try a nearby city.');
     } catch (err) { setError(err.message); }
@@ -138,7 +173,8 @@ function App() {
     const zonedParts = new Intl.DateTimeFormat('en-CA', { timeZone: weather.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
     const zoned = Object.fromEntries(zonedParts.map(({ type, value }) => [type, value]));
     const localNow = `${zoned.year}-${zoned.month}-${zoned.day}T${zoned.hour}:${zoned.minute}`;
-    const hourIndices = weather.hourly.time.map((value, index) => ({ value, index, date: new Date(value), fromNow: Date.parse(`${value}:00Z`) - Date.parse(`${localNow}:00Z`) }))
+    const localNowMs = Date.parse(`${localNow}:00Z`);
+    const hourIndices = weather.hourly.time.map((value, index) => ({ value, index, date: new Date(value), fromNow: Date.parse(`${value}:00Z`) - localNowMs }))
       .filter(({ fromNow }) => fromNow >= -30 * 60 * 1000)
       .filter(({ fromNow }) => fromNow < 36 * 60 * 60 * 1000);
     const light = hourIndices.filter(({ value }) => {
@@ -151,7 +187,7 @@ function App() {
       ...activity,
       options: candidates.map(({ index, value }) => ({ index, time: value, assessment: evaluate(Object.fromEntries(Object.keys(weather.hourly).filter((key) => Array.isArray(weather.hourly[key])).map((key) => [key, weather.hourly[key][index]])), activity, unit) }))
         .filter((option) => { const found = candidates.find(({ value }) => value === option.time); return found?.fromNow >= 60 * 60 * 1000; })
-        .sort((a, b) => b.assessment.score - a.assessment.score).slice(0, 3),
+        .sort((a, b) => Date.parse(`${a.time}:00Z`) - Date.parse(`${b.time}:00Z`)),
     }));
   }, [weather, unit]);
 
@@ -209,7 +245,7 @@ function App() {
         <div className="planner-note"><span>✳</span> A good-time score reflects weather comfort, rain, wind and UV for your chosen activity. It’s a planning guide, not a safety alert.</div>
       </section>
 
-      <section className="hourly-section"><div className="section-heading compact"><div><span className="eyebrow"><span className="eyebrow-line" /> THE NEXT FEW HOURS</span><h2>A day, at a glance.</h2></div><div className="scroll-hint">SCROLL FOR YOUR FORECAST <ArrowRight size={13} /></div></div><div className="hourly-strip">{hourly?.time?.slice(0, 12).map((time, index) => { const ForecastIcon = conditions(hourly.weather_code[index]).Icon; return <article className={`hour-card ${index === 0 ? 'now-card' : ''}`} key={time}><span className="hour-label">{index === 0 ? 'NOW' : timeOnly(time, zone).toUpperCase()}</span><ForecastIcon className="hour-icon" size={20} strokeWidth={1.6} /><strong>{temp(hourly.temperature_2m[index])}</strong><small><Droplets size={11} /> {hourly.precipitation_probability?.[index] ?? 0}%</small></article>; }) || <div className="forecast-placeholder">{loading ? 'Building your hourly forecast…' : 'Search for a place to see the hourly outlook.'}</div>}</div></section>
+      <section className="hourly-section"><div className="section-heading compact"><div><span className="eyebrow"><span className="eyebrow-line" /> THE NEXT 24 HOURS</span><h2>A day, at a glance.</h2></div><div className="scroll-hint">SCROLL FOR YOUR FORECAST <ArrowRight size={13} /></div></div><div className="hourly-strip">{hourly?.time?.slice(0, 24).map((time, index) => { const ForecastIcon = conditions(hourly.weather_code[index]).Icon; return <article className={`hour-card ${index === 0 ? 'now-card' : ''}`} key={time}><span className="hour-label">{index === 0 ? 'NOW' : timeOnly(time, zone).toUpperCase()}</span><ForecastIcon className="hour-icon" size={20} strokeWidth={1.6} /><strong>{temp(hourly.temperature_2m[index])}</strong><small><Droplets size={11} /> {hourly.precipitation_probability?.[index] ?? 0}%</small></article>; }) || <div className="forecast-placeholder">{loading ? 'Building your hourly forecast…' : 'Search for a place to see the hourly outlook.'}</div>}</div></section>
 
       <section className="week-section"><div className="section-heading compact"><div><span className="eyebrow"><span className="eyebrow-line" /> A LITTLE FURTHER OUT</span><h2>The week, unfolding.</h2></div><div className="week-location"><Compass size={14} /> {location.name}{weather?.timezone_abbreviation ? ` · ${weather.timezone_abbreviation}` : ''}</div></div><div className="week-strip">{week.map((date, index) => { const DayIcon = conditions(daily.weather_code[index]).Icon; const candidates = ACTIVITIES.map((activity) => ({ activity, ...evaluate(Object.fromEntries(Object.keys(hourly || {}).filter((key) => Array.isArray(hourly[key])).map((key) => [key, hourly[key][index * 24 + 14]])), activity, unit) })).sort((a, b) => b.score - a.score); const best = candidates[0]; return <article className={`week-card ${index === 0 ? 'today' : ''}`} key={date}><div className="week-day">{index === 0 ? 'TODAY' : localDate(`${date}T12:00:00`, zone, { weekday: 'short' }).toUpperCase()}</div><div className="week-icon"><DayIcon size={21} strokeWidth={1.6} /></div><div className="week-condition">{conditions(daily.weather_code[index]).label}</div><div className="week-temps"><strong>{temp(daily.temperature_2m_max[index])}</strong><span>{temp(daily.temperature_2m_min[index])}</span></div><div className="week-rain"><Droplets size={11} /> {daily.precipitation_probability_max?.[index] ?? 0}% <span>rain</span></div><div className={`week-score ${verdict(best?.score || 0).color}`}><span>✳</span> {best?.score ?? '—'} <small>outside</small></div></article>; }) || <div className="forecast-placeholder">{loading ? 'Looking ahead to the week…' : 'Search for a place to see the weekly outlook.'}</div>}</div></section>
     </>}
